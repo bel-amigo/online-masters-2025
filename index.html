@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Интерактивный каталог онлайн-магистратур РФ</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutrals (Stone, Muted Blue/Indigo) -->
+    <!-- Application Structure Plan: A dashboard-style SPA. Key components: top filter bar (by funding, university, field), KPI cards for a quick overview, a dynamic bar chart comparing universities, and a filterable grid of program cards. Clicking a card opens a modal with detailed information. This structure was chosen to provide a layered information experience, allowing users to go from a broad overview to specific details intuitively, which is more effective for exploration and comparison than static tables. -->
+    <!-- Visualization & Content Choices: Data from reports is consolidated into a JS array. KPIs (HTML/JS) provide a quick summary. A Chart.js bar chart is used to visually compare program counts per university (Goal: Compare). A dynamic grid of HTML cards displays program details (Goal: Organize/Inform). A modal (HTML/JS) provides in-depth info on demand (Goal: Inform). This approach avoids information overload and uses interactivity (filtering, clicking) to engage the user. -->
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc; /* slate-50 */
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 1200px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 400px;
+        }
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 500px;
+            }
+        }
+        .modal-backdrop {
+            transition: opacity 0.3s ease;
+        }
+        .modal-content {
+            transition: transform 0.3s ease;
+        }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <div id="app" class="container mx-auto p-4 md:p-8">
+        
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-slate-900">Онлайн-магистратуры в РФ</h1>
+            <p class="mt-2 text-lg text-slate-600">Интерактивный гид по дистанционным программам ведущих вузов</p>
+        </header>
+
+        <div class="bg-white p-4 rounded-xl shadow-md mb-8 sticky top-4 z-10">
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div>
+                    <label for="fundingFilter" class="block text-sm font-medium text-slate-700 mb-1">Тип финансирования</label>
+                    <select id="fundingFilter" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        <option value="all">Все типы</option>
+                        <option value="budget">Бюджет</option>
+                        <option value="grant">Грант</option>
+                        <option value="commercial">Коммерция</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="universityFilter" class="block text-sm font-medium text-slate-700 mb-1">Университет</label>
+                    <select id="universityFilter" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        <option value="all">Все вузы</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="fieldFilter" class="block text-sm font-medium text-slate-700 mb-1">Направление</label>
+                    <select id="fieldFilter" class="w-full p-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition">
+                        <option value="all">Все направления</option>
+                    </select>
+                </div>
+            </div>
+        </div>
+        
+        <div id="kpi-cards" class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white p-4 rounded-xl shadow-md text-center">
+                <h3 class="text-slate-500 font-medium">Всего программ</h3>
+                <p id="totalPrograms" class="text-3xl font-bold text-indigo-600">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-md text-center">
+                <h3 class="text-slate-500 font-medium">Всего вузов</h3>
+                <p id="totalUniversities" class="text-3xl font-bold text-indigo-600">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-md text-center">
+                <h3 class="text-slate-500 font-medium">С бюджетом</h3>
+                <p id="budgetPrograms" class="text-3xl font-bold text-indigo-600">0</p>
+            </div>
+            <div class="bg-white p-4 rounded-xl shadow-md text-center">
+                <h3 class="text-slate-500 font-medium">С грантами</h3>
+                <p id="grantPrograms" class="text-3xl font-bold text-indigo-600">0</p>
+            </div>
+        </div>
+
+        <div class="bg-white p-4 md:p-6 rounded-xl shadow-md mb-8">
+            <h2 class="text-2xl font-bold text-slate-900 mb-4 text-center">Распределение программ по вузам</h2>
+            <div class="chart-container">
+                <canvas id="universityChart"></canvas>
+            </div>
+        </div>
+
+        <div>
+            <h2 class="text-2xl font-bold text-slate-900 mb-4">Список программ (<span id="programCount">0</span>)</h2>
+            <div id="program-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            </div>
+        </div>
+    </div>
+
+    <div id="modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 hidden">
+        <div id="modal-backdrop" class="fixed inset-0 bg-black bg-opacity-50 modal-backdrop"></div>
+        <div id="modal-content" class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto relative transform scale-95 modal-content">
+            <div class="p-6">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h2 id="modalTitle" class="text-2xl font-bold text-slate-900"></h2>
+                        <p id="modalUniversity" class="text-lg text-slate-600"></p>
+                    </div>
+                    <button id="closeModal" class="text-slate-400 hover:text-slate-600 transition">
+                        <span class="text-2xl">&times;</span>
+                    </button>
+                </div>
+                <div class="mt-4 space-y-4 text-slate-700">
+                    <div id="modalDetails"></div>
+                    <a id="modalLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-block mt-4 bg-indigo-600 text-white font-semibold py-2 px-4 rounded-lg hover:bg-indigo-700 transition-colors">
+                        Перейти на страницу программы &rarr;
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const allPrograms = [
+                { id: 1, university: 'МФТИ', specialization: 'Технологическое предпринимательство', fundingType: 'budget', places: 'Есть', link: 'https://techpredonline.ru/', field: 'Бизнес и управление', cost: '1 348 000 ₽ / 2 года', description: 'Очная магистратура в онлайн-формате. Реализуется совместно со Сколково. Доступны гранты от Рыбаков Фонда и грант на развитие проекта.'},
+                { id: 2, university: 'НИУ ВШЭ', specialization: 'Анализ данных и прикладная статистика', fundingType: 'budget', places: 11, link: 'https://online.hse.ru/', field: 'IT и данные', cost: '440 000 ₽ / год', description: 'Программа реализуется на английском языке в онлайн-формате.'},
+                { id: 3, university: 'ИТМО', specialization: 'Искусственный интеллект', fundingType: 'budget', places: 200, link: 'https://ai.itmo.ru/', field: 'IT и данные', cost: '539 000 ₽ / год', description: 'Очная магистратура в онлайн-формате, разработанная совместно с Napoleon IT. Доступен образовательный кредит.'},
+                { id: 4, university: 'РЭУ им. Г. В. Плеханова', specialization: 'Цифровой менеджмент и предпринимательство', fundingType: 'budget', places: 5, link: 'https://vuzopedia.ru/vuz/416/programs/magistratura?forma=distantsionnaya', field: 'Бизнес и управление', cost: 'от 410 000 ₽ / год', description: 'Дистанционная программа по направлению "Менеджмент".'},
+                { id: 5, university: 'РАНХиГС', specialization: 'Прикладная информатика. Цифровые технологии в экономике', fundingType: 'budget', places: 15, link: 'https://provuz.ru/vuz/ranepa/program/?level=mag&form=och&budget=true&page=-2', field: 'IT и данные', cost: 'от 261 000 ₽ / год', description: 'Программы академии часто разрабатываются в партнерстве с ведущими IT-компаниями.'},
+                { id: 6, university: 'РАНХиГС', specialization: 'Прикладная информатика. Анализ данных и искусственный интеллект', fundingType: 'budget', places: 10, link: 'https://provuz.ru/vuz/ranepa/program/?level=mag&form=och&budget=true&page=-2', field: 'IT и данные', cost: 'от 273 000 ₽ / год', description: 'Программы академии часто разрабатываются в партнерстве с ведущими IT-компаниями.'},
+                { id: 7, university: 'УрФУ', specialization: 'Умный регион', fundingType: 'budget', places: 14, link: 'https://smartregion-urfu.ru/', field: 'Гос. управление', cost: '117 000 ₽ / год', description: '100% онлайн-обучение, формально относится к очной форме обучения.'},
+                { id: 8, university: 'Университет Иннополис', specialization: 'Инженерия безопасности систем и сетей', fundingType: 'budget', places: 13, link: 'https://kazan.postupi.online/vuz/universitet-innopolis/programmy-obucheniya/magistratura/', field: 'IT и данные', cost: 'от 800 000 ₽ / год', description: 'Очная онлайн-магистратура. Гранты на онлайн-программы не действуют.'},
+                { id: 9, university: 'Университет Иннополис', specialization: 'Робототехника и компьютерное зрение', fundingType: 'budget', places: 10, link: 'https://kazan.postupi.online/vuz/universitet-innopolis/programmy-obucheniya/magistratura/', field: 'IT и данные', cost: 'от 800 000 ₽ / год', description: 'Очная онлайн-магистратура. Гранты на онлайн-программы не действуют.'},
+                { id: 10, university: 'Университет Иннополис', specialization: 'Информационное технологическое предпринимательство', fundingType: 'budget', places: 10, link: 'https://kazan.postupi.online/vuz/universitet-innopolis/programmy-obucheniya/magistratura/', field: 'Бизнес и управление', cost: 'от 800 000 ₽ / год', description: 'Очная онлайн-магистратура. Гранты на онлайн-программы не действуют.'},
+                { id: 11, university: 'МАИ', specialization: 'Машинное обучение и анализ данных', fundingType: 'budget', places: 45, link: 'https://mai.ru/press/news/detail.php?ID=176170', field: 'IT и данные', cost: '406 210 ₽ / год', description: 'Онлайн-магистратура, запущенная совместно с Академией Edutoria от Сбера.'},
+                { id: 12, university: 'МТУСИ', specialization: 'Архитектура информационных систем', fundingType: 'budget', places: 7, link: 'https://www.ucheba.ru/uz/107356', field: 'IT и данные', cost: 'от 126 000 ₽ / год', description: 'Программа от Центра заочного обучения МТУСИ.'},
+                { id: 13, university: 'МТУСИ', specialization: 'Цифровая трансформация бизнеса', fundingType: 'budget', places: 4, link: 'https://www.ucheba.ru/uz/107356', field: 'Бизнес и управление', cost: 'от 114 000 ₽ / год', description: 'Программа от Центра заочного обучения МТУСИ.'},
+                { id: 14, university: 'ИРНИТУ', specialization: 'Инноватика', fundingType: 'budget', places: 10, link: 'https://provuz.ru/vuz/istu-irkutsk/program/', field: 'Бизнес и управление', cost: '52 000 ₽ / год', description: 'Дистанционная программа магистратуры.'},
+                { id: 15, university: 'МФТИ', specialization: 'Технологическое предпринимательство', fundingType: 'grant', places: 'Грант', link: 'https://techpredonline.ru/', field: 'Бизнес и управление', cost: '1 348 000 ₽ / 2 года', description: 'Грант на развитие проекта в размере 1 000 000 рублей. Также доступны гранты от Рыбаков Фонда до 4 000 000 рублей.'},
+                { id: 16, university: 'МФТИ', specialization: 'Науки о данных (Data Science)', fundingType: 'grant', places: 'Грант', link: 'https://mipt.online/masters/data_science', field: 'IT и данные', cost: '1 348 000 ₽ / 2 года', description: 'Доступны стипендии и гранты от ведущих IT-компаний.'},
+                { id: 17, university: 'РУДН', specialization: 'Цифровая магистратура', fundingType: 'grant', places: 'Грант', link: 'https://admission.rudn.ru/master/online/', field: 'Разное', cost: '110-380 тыс. ₽ / год', description: 'Гибридный формат (онлайн + кампус). Доступны стипендии, гранты и льготный кредит от вуза.'},
+                { id: 18, university: 'СПбГУ', specialization: 'Управление на основе данных', fundingType: 'commercial', places: 22, link: 'https://programs.spbu.ru/masters/program/6859', field: 'Бизнес и управление', cost: '221 400 ₽ / год', description: 'Программа реализуется полностью в дистанционном формате, очно-заочная форма.'},
+                { id: 19, university: 'НИЯУ МИФИ', specialization: 'Машинное обучение', fundingType: 'commercial', places: 'н/д', link: 'https://online.mephi.ru/', field: 'IT и данные', cost: '396 000 ₽ / 2 года', description: 'Онлайн-магистратура с возможностью оплаты в рассрочку.'},
+                { id: 20, university: 'МГИМО', specialization: 'Digital-маркетинг', fundingType: 'commercial', places: 'н/д', link: 'https://odin.mgimo.ru/masters/digital', field: 'Маркетинг', cost: '585 000 ₽ / год', description: 'Новая магистерская программа, реализуется исключительно на договорной основе.'},
+                { id: 21, university: 'Финансовый университет', specialization: 'Управление большими данными', fundingType: 'commercial', places: 'н/д', link: 'https://www.fa.ru/priemka/magistr/Pages/Home.aspx', field: 'IT и данные', cost: 'от 450 000 ₽ / год', description: 'Заочная форма обучения с применением дистанционных технологий.'},
+                { id: 22, university: 'СПбПУ', specialization: 'Управление проектами и продуктами в конкурентной бизнес-среде', fundingType: 'commercial', places: 'н/д', link: 'https://imet.spbstu.ru/magistratura/online/', field: 'Бизнес и управление', cost: '360 000 ₽ / год', description: 'Полностью онлайн-магистратура.'},
+                { id: 23, university: 'НИТУ МИСИС', specialization: 'Науки о данных', fundingType: 'commercial', places: 'н/д', link: 'https://online.misis.ru/datascience', field: 'IT и данные', cost: '425 000 ₽ / год', description: 'Онлайн-магистратура, разработанная совместно со SkillFactory и Mail.Ru Group.'},
+                { id: 24, university: 'ТГУ', specialization: 'Дата-аналитика для бизнеса', fundingType: 'commercial', places: 'н/д', link: 'https://dpo.tsu.ru/analytics-business', field: 'IT и данные', cost: '640 000 ₽ / 2 года', description: 'Совместная программа с Wildberries & Russ, реализуется полностью онлайн.'},
+                { id: 25, university: 'Сеченовский университет', specialization: 'Data Science в медицине', fundingType: 'commercial', places: 'н/д', link: 'https://www.sechenov.ru/pressroom/news/sechenovskiy-universitet-i-sber-zapustili-sovmestnuyu-magisterskuyu-programmu-po-iskusstvennomu-i/', field: 'IT и данные', cost: '260 000 ₽ / 2 года', description: 'Онлайн-магистратура для освоения методов машинного обучения при работе с медицинскими данными.'}
+            ];
+
+            const fundingFilter = document.getElementById('fundingFilter');
+            const universityFilter = document.getElementById('universityFilter');
+            const fieldFilter = document.getElementById('fieldFilter');
+            const programList = document.getElementById('program-list');
+            const universityChartCanvas = document.getElementById('universityChart');
+            
+            let chartInstance = null;
+
+            function populateFilters() {
+                const universities = [...new Set(allPrograms.map(p => p.university))].sort();
+                const fields = [...new Set(allPrograms.map(p => p.field))].sort();
+
+                universities.forEach(uni => {
+                    const option = document.createElement('option');
+                    option.value = uni;
+                    option.textContent = uni;
+                    universityFilter.appendChild(option);
+                });
+
+                fields.forEach(field => {
+                    const option = document.createElement('option');
+                    option.value = field;
+                    option.textContent = field;
+                    fieldFilter.appendChild(option);
+                });
+            }
+
+            function renderProgramList(programs) {
+                programList.innerHTML = '';
+                if (programs.length === 0) {
+                    programList.innerHTML = `<p class="text-slate-500 col-span-full text-center">Программы по заданным критериям не найдены.</p>`;
+                    return;
+                }
+                programs.forEach(program => {
+                    const fundingTag = {
+                        budget: '<span class="bg-green-100 text-green-800 text-xs font-medium mr-2 px-2.5 py-0.5 rounded-full">Бюджет</span>',
+                        grant: '<span class="bg-yellow-100 text-yellow-800 text-xs font-medium mr-2 px-2.5 py-0.5 rounded-full">Грант</span>',
+                        commercial: '<span class="bg-blue-100 text-blue-800 text-xs font-medium mr-2 px-2.5 py-0.5 rounded-full">Коммерция</span>'
+                    }[program.fundingType];
+
+                    const card = document.createElement('div');
+                    card.className = 'bg-white p-5 rounded-xl shadow-md hover:shadow-lg transition-shadow cursor-pointer';
+                    card.dataset.programId = program.id;
+                    card.innerHTML = `
+                        <div class="flex justify-between items-start">
+                             <p class="text-sm text-slate-500">${program.university}</p>
+                             ${fundingTag}
+                        </div>
+                        <h3 class="text-lg font-bold mt-2 text-slate-900">${program.specialization}</h3>
+                        <p class="text-sm text-indigo-600 font-medium mt-1">${program.field}</p>
+                        <div class="mt-4 text-sm text-slate-600">
+                            <p><strong>Места:</strong> ${program.places}</p>
+                            <p><strong>Стоимость:</strong> ${program.cost || 'не указана'}</p>
+                        </div>
+                    `;
+                    card.addEventListener('click', () => openModal(program.id));
+                    programList.appendChild(card);
+                });
+            }
+
+            function updateKPIs(programs) {
+                document.getElementById('totalPrograms').textContent = programs.length;
+                document.getElementById('totalUniversities').textContent = [...new Set(programs.map(p => p.university))].length;
+                document.getElementById('budgetPrograms').textContent = programs.filter(p => p.fundingType === 'budget').length;
+                document.getElementById('grantPrograms').textContent = programs.filter(p => p.fundingType === 'grant').length;
+                document.getElementById('programCount').textContent = programs.length;
+            }
+            
+            function updateChart(programs) {
+                const universityCounts = programs.reduce((acc, program) => {
+                    acc[program.university] = (acc[program.university] || 0) + 1;
+                    return acc;
+                }, {});
+
+                const sortedUniversities = Object.entries(universityCounts).sort((a, b) => b[1] - a[1]);
+                
+                const labels = sortedUniversities.map(entry => entry[0]);
+                const data = sortedUniversities.map(entry => entry[1]);
+
+                if (chartInstance) {
+                    chartInstance.destroy();
+                }
+
+                const ctx = universityChartCanvas.getContext('2d');
+                chartInstance = new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Количество программ',
+                            data: data,
+                            backgroundColor: 'rgba(79, 70, 229, 0.8)',
+                            borderColor: 'rgba(79, 70, 229, 1)',
+                            borderWidth: 1,
+                            borderRadius: 4,
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                display: false
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return ` Программ: ${context.raw}`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                grid: {
+                                    display: true,
+                                    color: '#e2e8f0'
+                                },
+                                ticks: {
+                                    precision: 0
+                                }
+                            },
+                            y: {
+                                grid: {
+                                    display: false
+                                }
+                            }
+                        }
+                    }
+                });
+            }
+
+            function filterPrograms() {
+                const selectedFunding = fundingFilter.value;
+                const selectedUniversity = universityFilter.value;
+                const selectedField = fieldFilter.value;
+
+                const filtered = allPrograms.filter(program => {
+                    const fundingMatch = selectedFunding === 'all' || program.fundingType === selectedFunding;
+                    const universityMatch = selectedUniversity === 'all' || program.university === selectedUniversity;
+                    const fieldMatch = selectedField === 'all' || program.field === selectedField;
+                    return fundingMatch && universityMatch && fieldMatch;
+                });
+
+                renderProgramList(filtered);
+                updateKPIs(filtered);
+                updateChart(filtered);
+            }
+
+            const modal = document.getElementById('modal');
+            const modalBackdrop = document.getElementById('modal-backdrop');
+            const modalContent = document.getElementById('modal-content');
+            const closeModalBtn = document.getElementById('closeModal');
+
+            function openModal(programId) {
+                const program = allPrograms.find(p => p.id === programId);
+                if (!program) return;
+
+                document.getElementById('modalTitle').textContent = program.specialization;
+                document.getElementById('modalUniversity').textContent = program.university;
+                document.getElementById('modalLink').href = program.link;
+                
+                const detailsContainer = document.getElementById('modalDetails');
+                detailsContainer.innerHTML = `
+                    <p><strong>Тип финансирования:</strong> <span class="font-semibold">${{budget: 'Бюджет', grant: 'Грант', commercial: 'Коммерция'}[program.fundingType]}</span></p>
+                    <p><strong>Количество мест:</strong> <span class="font-semibold">${program.places}</span></p>
+                    <p><strong>Стоимость:</strong> <span class="font-semibold">${program.cost}</span></p>
+                    <p><strong>Направление:</strong> <span class="font-semibold">${program.field}</span></p>
+                    <div class="mt-4 pt-4 border-t border-slate-200">
+                        <h4 class="font-semibold text-slate-800">Описание:</h4>
+                        <p class="mt-1">${program.description}</p>
+                    </div>
+                `;
+                
+                modal.classList.remove('hidden');
+                setTimeout(() => {
+                    modalBackdrop.classList.remove('opacity-0');
+                    modalContent.classList.remove('scale-95');
+                }, 10);
+            }
+
+            function closeModal() {
+                modalBackdrop.classList.add('opacity-0');
+                modalContent.classList.add('scale-95');
+                setTimeout(() => {
+                    modal.classList.add('hidden');
+                }, 300);
+            }
+
+            closeModalBtn.addEventListener('click', closeModal);
+            modalBackdrop.addEventListener('click', closeModal);
+
+            fundingFilter.addEventListener('change', filterPrograms);
+            universityFilter.addEventListener('change', filterPrograms);
+            fieldFilter.addEventListener('change', filterPrograms);
+
+            populateFilters();
+            filterPrograms();
+        });
+    </script>
+</body>
+</html>
